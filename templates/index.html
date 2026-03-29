@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Météo - Québec</title>
+    <!-- Globe.gl / three.js pour globe 3D -->
+    <script src="https://unpkg.com/three@0.161.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/globe.gl@2.26.7/dist/globe.gl.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background: var(--bg-gradient, linear-gradient(135deg, #667eea 0%, #764ba2 100%));
+            animation: var(--bg-animation, none);
+            background-attachment: fixed;
+            transition: background 1s ease;
+        }
+
+        /* Animations météo */
+        @keyframes sunny {
+            0%, 100% { background: linear-gradient(135deg, #FFD89B 0%, #19547B 100%); }
+        }
+
+        @keyframes cloudy {
+            0%, 50%, 100% { background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); }
+            25% { background: linear-gradient(135deg, #b8eef0 0%, #e8a8d8 100%); }
+            75% { background: linear-gradient(135deg, #9edfe8 0%, #f5c5dd 100%); }
+        }
+
+        @keyframes rainy {
+            0%, 100% { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+            50% { background: linear-gradient(135deg, #556b9b 0%, #6b3d8a 100%); }
+        }
+
+        @keyframes snowy {
+            0%, 50%, 100% { background: linear-gradient(135deg, #e0e7ff 0%, #c7d2e8 100%); }
+            25% { background: linear-gradient(135deg, #f3f4f8 0%, #dce3f0 100%); }
+            75% { background: linear-gradient(135deg, #e8ecf5 0%, #d0dbe6 100%); }
+        }
+
+        @keyframes stormy {
+            0%, 100% { background: linear-gradient(135deg, #434343 0%, #000000 100%); }
+            50% { background: linear-gradient(135deg, #2c3e50 0%, #1a1a1a 100%); }
+        }
+
+        @keyframes misty {
+            0%, 50%, 100% { background: linear-gradient(135deg, #9a9e9b 0%, #8a8d8a 100%); }
+            25% { background: linear-gradient(135deg, #a9ada9 0%, #95989a 100%); }
+            75% { background: linear-gradient(135deg, #8f9390 0%, #7a7d7f 100%); }
+        }
+
+        /* Particules animées */
+        @keyframes rainDrop {
+            0% { transform: translateY(-10vh) translateX(0); opacity: 1; }
+            100% { transform: translateY(100vh) translateX(30px); opacity: 0; }
+        }
+
+        @keyframes snowDrop {
+            0% { transform: translateY(-10vh) translateX(0) rotateZ(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) translateX(100px) rotateZ(360deg); opacity: 0; }
+        }
+
+        /* Animation du soleil */
+        @keyframes sunGlow {
+            0%, 100% {
+                transform: scale(1) rotate(0deg);
+                filter: brightness(1) drop-shadow(0 0 20px rgba(255, 215, 0, 0.3));
+            }
+            50% {
+                transform: scale(1.05) rotate(5deg);
+                filter: brightness(1.2) drop-shadow(0 0 40px rgba(255, 215, 0, 0.5));
+            }
+        }
+
+        @keyframes sunRays {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.8; }
+        }
+
+        /* Animation des oiseaux */
+        @keyframes birdFly {
+            0% {
+                transform: translateX(-100px) translateY(0) scaleX(1);
+                opacity: 0;
+            }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% {
+                transform: translateX(calc(100vw + 100px)) translateY(-20px) scaleX(1);
+                opacity: 0;
+            }
+        }
+
+        @keyframes birdFlap {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-5deg); }
+            75% { transform: rotate(5deg); }
+        }
+
+        .sun-container {
+            position: fixed;
+            top: 50px;
+            right: 50px;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .sun {
+            width: 120px;
+            height: 120px;
+            background: radial-gradient(circle, #FFD700 0%, #FFA500 70%, #FF8C00 100%);
+            border-radius: 50%;
+            position: relative;
+            animation: sunGlow 4s ease-in-out infinite;
+            box-shadow: 0 0 50px rgba(255, 215, 0, 0.6);
+        }
+
+        .sun::before {
+            content: '';
+            position: absolute;
+            top: -30px;
+            left: -30px;
+            right: -30px;
+            bottom: -30px;
+            border-radius: 50%;
+            background: radial-gradient(circle, transparent 40%, rgba(255, 215, 0, 0.2) 70%, transparent 100%);
+            animation: sunRays 3s ease-in-out infinite;
+        }
+
+        .birds-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+            display: none; /* Caché par défaut */
+        }
+
+        .bird {
+            position: absolute;
+            font-size: 24px;
+            animation: birdFly 8s linear infinite;
+            opacity: 0;
+        }
+
+        .bird:nth-child(1) {
+            top: 20%;
+            animation-delay: 0s;
+            animation-duration: 12s;
+        }
+
+        .bird:nth-child(2) {
+            top: 35%;
+            animation-delay: 4s;
+            animation-duration: 10s;
+        }
+
+        .bird:nth-child(3) {
+            top: 50%;
+            animation-delay: 8s;
+            animation-duration: 14s;
+        }
+
+        .bird-wing {
+            display: inline-block;
+            animation: birdFlap 0.3s ease-in-out infinite;
+        }
+
+        .rain-container, .snow-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .rain-drop {
+            position: absolute;
+            width: 2px;
+            height: 15px;
+            background: rgba(255, 255, 255, 0.6);
+            animation: rainDrop linear infinite;
+        }
+
+        .snow-drop {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
+            animation: snowDrop linear infinite;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 500px;
+            width: 100%;
+            backdrop-filter: blur(10px);
+            position: relative;
+            z-index: 2;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .city-name {
+            font-size: 2.5em;
+            color: #333;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .update-time {
+            font-size: 0.9em;
+            color: #777;
+            font-style: italic;
+        }
+
+        .weather-main {
+            text-align: center;
+            margin: 30px 0;
+            padding: 30px 0;
+            border-top: 2px solid #eee;
+            border-bottom: 2px solid #eee;
+        }
+
+        .temperature {
+            font-size: 4em;
+            color: #667eea;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .description {
+            font-size: 1.3em;
+            color: #555;
+            text-transform: capitalize;
+            margin-bottom: 20px;
+        }
+
+        .weather-icon {
+            font-size: 3em;
+            margin: 15px 0;
+        }
+
+        .details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .detail-item {
+            background: #f5f7fa;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .detail-label {
+            font-size: 0.85em;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+
+        .detail-value {
+            font-size: 1.8em;
+            color: #333;
+            font-weight: bold;
+        }
+
+        .refresh-btn {
+            width: 100%;
+            margin-top: 25px;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .refresh-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .refresh-btn:active {
+            transform: translateY(0);
+        }
+
+        .error-message {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 25px;
+            }
+
+            .city-name {
+                font-size: 2em;
+            }
+
+            .temperature {
+                font-size: 3em;
+            }
+
+            .details {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Animation de chargement */
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        .loading {
+            animation: pulse 2s infinite;
+        }
+
+        /* Styles pour la carte */
+        .map-container {
+            margin: 30px 0;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            height: 420px;
+            min-height: 420px;
+            width: 100%;
+            position: relative;
+            z-index: 3;
+        }
+
+        #globeViz {
+            height: 100%;
+            width: 100%;
+            min-height: 420px;
+            z-index: 3;
+        }
+
+        .map-instructions {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            color: #333;
+            z-index: 1000;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .map-instructions strong {
+            color: #667eea;
+        }
+
+        .weather-popup {
+            text-align: center;
+            min-width: 200px;
+        }
+
+        .weather-popup .temp {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #667eea;
+            margin: 5px 0;
+        }
+
+        .weather-popup .desc {
+            font-size: 0.9em;
+            color: #555;
+            margin-bottom: 5px;
+        }
+
+        .weather-popup .details {
+            font-size: 0.8em;
+            color: #777;
+        }
+
+        .location-marker {
+            background: #667eea;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .location-marker:hover {
+            background: #5a67d8;
+            transform: scale(1.1);
+        }
+
+        /* Canvas d'animation météo en arrière-plan */
+        #weatherCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Conteneur principal en superposition pour lisibilité */
+        .container {
+            background: rgba(255, 255, 255, 0.85);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(8px);
+            max-width: 500px;
+            width: 100%;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Couleur de texte pour bon contraste */
+        .city-name, .update-time, .temperature, .description, .detail-label, .detail-value {
+            color: #1a1a1a;
+            text-shadow: 0 1px 5px rgba(255,255,255,0.6);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="weatherCanvas"></canvas>
+    <!-- Conteneurs pour les effets météo -->
+    <div class="rain-container" id="rainContainer"></div>
+    <div class="snow-container" id="snowContainer"></div>
+    <div class="sun-container" id="sunContainer"></div>
+    <div class="birds-container" id="birdsContainer">
+        <div class="bird">🕊️<span class="bird-wing">💫</span></div>
+        <div class="bird">🐦<span class="bird-wing">💫</span></div>
+        <div class="bird">🕊️<span class="bird-wing">💫</span></div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1 class="city-name">🌍 {{ weather.city }}</h1>
+            <p class="update-time">Mise à jour: {{ weather.timestamp }}</p>
+        </div>
+
+        <!-- Carte interactive -->
+        <div class="map-container">
+            <div class="map-instructions">
+                <strong>🌍 Cliquez sur le globe</strong> pour voir la météo d'un endroit
+            </div>
+            <div id="globeViz"></div>
+        </div>
+
+        {% if weather.temperature != 'N/A' %}
+        <div class="weather-main">
+            <div class="temperature">{{ weather.temperature }}°C</div>
+            <div class="description">{{ weather.description }}</div>
+            <div class="weather-icon" id="icon">🌤️</div>
+        </div>
+
+        <div class="details">
+            <div class="detail-item">
+                <div class="detail-label">💧 Humidité</div>
+                <div class="detail-value">{{ weather.humidity }}%</div>
+            </div>
+            <div class="detail-item">
+                <div class="detail-label">💨 Vent</div>
+                <div class="detail-value">{{ weather.wind_speed }} km/h</div>
+            </div>
+        </div>
+        {% else %}
+        <div class="error-message">
+            ⚠️ {{ weather.description }}
+        </div>
+        {% endif %}
+
+        <button class="refresh-btn" onclick="location.reload()">🔄 Actualiser</button>
+    </div>
+
+    <script>
+        // Globe 3D: aucune dépendance Leaflet
+        let currentMarker = null;
+
+        // Initialiser le globe 3D
+        let globe; // Globe.gl instance
+        let circlePoints = [];
+
+        function initGlobe() {
+            const globeContainer = document.getElementById('globeViz');
+            if (!globeContainer) {
+                console.error('Impossible de trouver #globeViz dans le DOM');
+                return;
+            }
+
+            console.log('Globe 3D initialisation commençant...');
+            globeContainer.innerHTML = '<div style="display:flex;justify-content:center;align-items:center;height:100%;color:#444">Chargement du globe...</div>';
+
+            try {
+                globe = Globe()
+                    .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-dark.jpg')
+                    .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+                    .showAtmosphere(true)
+                    .atmosphereColor('lightskyblue')
+                    .atmosphereAltitude(0.15)
+                    .backgroundColor('transparent')
+                    .onGlobeClick((event) => {
+                        if (!event || typeof event.lat !== 'number' || typeof event.lng !== 'number') return;
+                        const lat = Number(event.lat.toFixed(4));
+                        const lon = Number(event.lng.toFixed(4));
+                        getWeatherForLocation(lat, lon);
+                        setGlobeMarker(lat, lon);
+                    });
+
+                globe(globeContainer);
+                globe.pointOfView({ lat: 46.8139, lng: -71.2080, altitude: 2.0 }, 1000);
+                globe.autoRotate = true;
+                globe.autoRotateSpeed = 0.5;
+
+                drawGlobeMarker(46.8139, -71.2080);
+                console.log('Globe 3D initialisé avec succès');
+            } catch (e) {
+                console.error('Erreur d’initialisation du globe 3D:', e);
+                globeContainer.innerHTML = '<div style="display:flex;justify-content:center;align-items:center;height:100%;color:#a00">Impossible de charger le globe 3D</div>';
+            }
+        }
+
+        function drawGlobeMarker(lat, lon) {
+            circlePoints = Array.from({ length: 40 }, (_, i) => {
+                const angle = (i / 40) * Math.PI * 2;
+                return {
+                    lat: lat + Math.cos(angle) * 0.5,
+                    lng: lon + Math.sin(angle) * 0.5,
+                    size: Math.cos(angle * 4) * 0.8 + 0.8
+                };
+            });
+
+            globe
+                .pointsData(circlePoints)
+                .pointLat('lat')
+                .pointLng('lng')
+                .pointAltitude('size')
+                .pointColor(() => 'rgba(255, 99, 71, 0.75)')
+                .pointRadius(0.08);
+        }
+
+        function setGlobeMarker(lat, lon) {
+            globe.pointOfView({ lat, lng: lon, altitude: 2.5 }, 800);
+            drawGlobeMarker(lat, lon);
+        }
+
+        // Récupérer la météo pour une position donnée
+        async function getWeatherForLocation(lat, lon) {
+            try {
+                const response = await fetch(`/api/weather?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+
+                if (data.error) {
+                    alert('Erreur: ' + data.error);
+                    return;
+                }
+
+                // Mettre à jour l'affichage avec les nouvelles données
+                updateWeatherDisplay(data);
+
+                // Mettre à jour l'animation du background
+                applyWeatherAnimation(data.weather_code);
+
+                // Mettre à jour le titre de la localisation cliquée
+                document.querySelector('.city-name').textContent = `📍 Météo à ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+
+            } catch (error) {
+                console.error('Erreur lors de la récupération de la météo:', error);
+                alert('Erreur de connexion à l\'API météo');
+            }
+        }
+
+        // Mettre à jour l'affichage météo
+        function updateWeatherDisplay(data) {
+            document.querySelector('.temperature').textContent = data.temperature + '°C';
+            document.querySelector('.description').textContent = data.description;
+            document.querySelector('.city-name').textContent = '📍 Position sélectionnée';
+            document.querySelector('.update-time').textContent = 'Mise à jour: ' + data.timestamp;
+
+            // Mettre à jour les détails
+            const humidityElement = document.querySelector('.detail-value');
+            const windElement = document.querySelectorAll('.detail-value')[1];
+            if (humidityElement) humidityElement.textContent = data.humidity + '%';
+            if (windElement) windElement.textContent = data.wind_speed + ' km/h';
+
+            // Mettre à jour l'icône
+            document.getElementById('icon').textContent = setWeatherIcon(data.weather_code);
+        }
+
+        // Fonction pour créer des gouttes de pluie
+        function createRainDrops(count = 50) {
+            const rainContainer = document.getElementById('rainContainer');
+            rainContainer.innerHTML = '';
+            for (let i = 0; i < count; i++) {
+                const drop = document.createElement('div');
+                drop.classList.add('rain-drop');
+                drop.style.left = Math.random() * 100 + '%';
+                drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
+                drop.style.animationDelay = Math.random() * 2 + 's';
+                rainContainer.appendChild(drop);
+            }
+        }
+
+        // Fonction pour créer des flocons de neige
+        function createSnowFlakes(count = 40) {
+            const snowContainer = document.getElementById('snowContainer');
+            snowContainer.innerHTML = '';
+            for (let i = 0; i < count; i++) {
+                const flake = document.createElement('div');
+                flake.classList.add('snow-drop');
+                flake.style.left = Math.random() * 100 + '%';
+                flake.style.animationDuration = (3 + Math.random() * 2) + 's';
+                flake.style.animationDelay = Math.random() * 2 + 's';
+                snowContainer.appendChild(flake);
+            }
+        }
+
+        // Fonction pour afficher/cacher le soleil
+        function showSun(show = true) {
+            const sunContainer = document.getElementById('sunContainer');
+            if (show) {
+                sunContainer.innerHTML = '<div class="sun"></div>';
+            } else {
+                sunContainer.innerHTML = '';
+            }
+        }
+
+        // Fonction pour afficher/cacher les oiseaux
+        function showBirds(show = true) {
+            const birdsContainer = document.getElementById('birdsContainer');
+            if (show) {
+                birdsContainer.style.display = 'block';
+            } else {
+                birdsContainer.style.display = 'none';
+            }
+        }
+
+        /* --- Canvas météo dynamique full-screen --- */
+        const canvas = document.getElementById('weatherCanvas');
+        const ctx = canvas.getContext('2d');
+        let canvasWidth = window.innerWidth;
+        let canvasHeight = window.innerHeight;
+        let animationFrameId;
+        let weatherMode = 'clear';
+        let rainDrops = [];
+        let snowFlakes = [];
+        let clouds = [];
+        let fogLayers = [];
+        let birds = [];
+        let nextBirdSpawn = 0;
+        let lightningTimer = 0;
+        let lightningFlash = 0;
+
+        function resizeCanvas() {
+            canvasWidth = window.innerWidth;
+            canvasHeight = window.innerHeight;
+            canvas.width = canvasWidth * window.devicePixelRatio;
+            canvas.height = canvasHeight * window.devicePixelRatio;
+            canvas.style.width = canvasWidth + 'px';
+            canvas.style.height = canvasHeight + 'px';
+            ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+        }
+
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function generateBird() {
+            const y = random(0.1, 0.4) * canvasHeight;
+            const speed = random(80, 160);
+            birds.push({ x: -60, y, speed, size: random(10, 16), vx: random(80, 150) });
+        }
+
+        function initParticles(code_num) {
+            rainDrops = [];
+            snowFlakes = [];
+            clouds = [];
+            fogLayers = [];
+            birds = [];
+            nextBirdSpawn = Date.now() + random(5000, 15000);
+            lightningTimer = Date.now() + random(3000, 10000);
+            lightningFlash = 0;
+
+            if (code_num === 3) {
+                for (let i = 0; i < 8; i++) clouds.push({x: random(-300, canvasWidth), y: random(canvasHeight*0.1, canvasHeight*0.4), size: random(120, 200), speed: random(10, 25)});
+            }
+            if ([1,2].includes(code_num)) {
+                for (let i = 0; i < 4; i++) clouds.push({x: random(-200, canvasWidth), y: random(canvasHeight*0.1, canvasHeight*0.35), size: random(100, 160), speed: random(12, 20)});
+            }
+            if ([45,48].includes(code_num)) {
+                for (let i = 0; i < 3; i++) fogLayers.push({offset: random(0, canvasHeight), speed: random(3, 7), alpha: random(0.15, 0.27)});
+            }
+            if ([51,53,55].includes(code_num)) {
+                const count = 50;
+                for (let i = 0; i < count; i++) rainDrops.push({x: random(0, canvasWidth), y: random(0, canvasHeight), length: random(8, 13), speed: random(90, 130), opacity: random(0.25, 0.55)});
+            }
+            if ([61,63,65,80,81,82].includes(code_num)) {
+                const intensity = [61,63,80].includes(code_num) ? 150 : ([65,82].includes(code_num) ? 300 : 150);
+                for (let i = 0; i < intensity; i++) rainDrops.push({x: random(0, canvasWidth), y: random(0, canvasHeight), length: random(10, 18), speed: random(160, 320), opacity: random(0.4, 0.8)});
+            }
+            if ([71,73,75,77,85,86].includes(code_num)) {
+                const intensity = ([71,73,77].includes(code_num) ? 120 : ( [75,86].includes(code_num) ? 220 : 120));
+                for (let i = 0; i < intensity; i++) snowFlakes.push({x: random(0, canvasWidth), y: random(0, canvasHeight), size: random(2, 6), speed: random(24, 56), phase: random(0, Math.PI*2), step: random(0.01, 0.03)});
+            }
+            if (code_num === 0) {
+                for (let i=0; i<3; i++) generateBird();
+            }
+        }
+
+        function updateParticles(delta) {
+            const now = Date.now();
+
+            // Clouds
+            for (const cloud of clouds) {
+                cloud.x += cloud.speed * delta / 1000;
+                if (cloud.x - cloud.size > canvasWidth) cloud.x = -cloud.size - random(20,50);
+            }
+
+            // Fog
+            for (const fog of fogLayers) {
+                fog.offset += fog.speed * delta / 1000;
+                if (fog.offset > canvasHeight + 100) fog.offset = -100;
+            }
+
+            // Rain
+            for (const drop of rainDrops) {
+                drop.x += 0;
+                drop.y += drop.speed * delta / 1000;
+                if (drop.y > canvasHeight) {
+                    drop.y = random(-20, -5);
+                    drop.x = random(0, canvasWidth);
+                }
+            }
+
+            // Snow
+            for (const snow of snowFlakes) {
+                snow.y += snow.speed * delta / 1000;
+                snow.x += Math.sin(snow.phase) * 16 * delta / 1000;
+                snow.phase += snow.step * delta;
+                if (snow.y > canvasHeight) {
+                    snow.y = random(-20, -5);
+                    snow.x = random(0, canvasWidth);
+                }
+            }
+
+            // Birds
+            if (weatherMode === 'sunny' || weatherMode === 'partly') {
+                if (now > nextBirdSpawn) {
+                    generateBird();
+                    nextBirdSpawn = now + random(5000, 15000);
+                }
+                for (let i = birds.length - 1; i >= 0; i--) {
+                    const bird = birds[i];
+                    bird.x += bird.vx * delta / 1000;
+                    if (bird.x > canvasWidth + 80) birds.splice(i, 1);
+                }
+            } else {
+                birds = [];
+            }
+
+            // Lightning
+            if (weatherMode === 'storm') {
+                if (now > lightningTimer) {
+                    lightningFlash = random(0.12, 0.24);
+                    lightningTimer = now + random(3000, 10000);
+                }
+                lightningFlash = Math.max(0, lightningFlash - delta/1000);
+            }
+        }
+
+        function drawBackground(code_num) {
+            // base body gradient (sans canvas) pour couverture, + set via JS
+            const body = document.body;
+            let gradient;
+            switch (code_num) {
+                case 0: gradient = 'linear-gradient(145deg, #87CEFA 0%, #FFD27F 45%, #FFBF2E 100%)'; break;
+                case 1:
+                case 2: gradient = 'linear-gradient(145deg, #BEE9FF 0%, #D4E9FF 45%, #F5F7FA 100%)'; break;
+                case 3: gradient = 'linear-gradient(145deg, #9EA7B2 0%, #A9B1BB 40%, #C9C9CC 100%)'; break;
+                case 45:
+                case 48: gradient = 'linear-gradient(145deg, #D7DBDD 0%, #ECEDEE 60%, #F8FAFB 100%)'; break;
+                case 51:
+                case 53:
+                case 55: gradient = 'linear-gradient(145deg, #A3B4C8 0%, #BFD1E3 60%, #DDE6F3 100%)'; break;
+                case 61:
+                case 63:
+                case 65:
+                case 80:
+                case 81:
+                case 82: gradient = 'linear-gradient(145deg, #5D6D7E 0%, #627A91 45%, #7F90A8 100%)'; break;
+                case 71:
+                case 73:
+                case 75:
+                case 77:
+                case 85:
+                case 86: gradient = 'linear-gradient(145deg, #AFCBDB 0%, #B8D5EB 45%, #E0ECF8 100%)'; break;
+                case 95:
+                case 96:
+                case 99: gradient = 'linear-gradient(145deg, #2B2F33 0%, #2E3237 50%, #40454D 100%)'; break;
+                default: gradient = 'linear-gradient(145deg, #87CEFA 0%, #D0E8FF 45%, #F5F9FF 100%)';
+            }
+            body.style.background = gradient;
+        }
+
+        function drawWeatherFrame(time) {
+            const now = performance.now();
+            if (!canvas) return;
+            ctx.clearRect(0,0,canvasWidth,canvasHeight);
+
+            // Draw overlay fog for tuned conditions
+            if (weatherMode === 'fog') {
+                for (const f of fogLayers) {
+                    const alpha = f.alpha;
+                    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+                    const y = (Math.sin((f.offset / canvasHeight) * Math.PI * 2) * 30) + f.offset;
+                    ctx.fillRect(0, y, canvasWidth, canvasHeight * 0.25);
+                }
+            }
+
+            // Clouds
+            if (weatherMode === 'cloudy' || weatherMode === 'partly' || weatherMode === 'overcast' || weatherMode === 'storm' || weatherMode === 'fog') {
+                ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                for (const c of clouds) {
+                    const g = ctx.createLinearGradient(c.x, c.y, c.x + c.size, c.y + c.size*0.5);
+                    g.addColorStop(0, 'rgba(255,255,255,0.8)');
+                    g.addColorStop(1, 'rgba(180,180,180,0.6)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath();
+                    ctx.ellipse(c.x, c.y, c.size*0.7, c.size*0.45, 0, 0, Math.PI*2);
+                    ctx.ellipse(c.x + c.size*0.4, c.y + 10, c.size*0.6, c.size*0.4, 0, 0, Math.PI*2);
+                    ctx.ellipse(c.x - c.size*0.35, c.y + 15, c.size*0.5, c.size*0.35, 0, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+
+            // Sun
+            if (weatherMode === 'sunny' || weatherMode === 'partly') {
+                const sunX = canvasWidth * 0.15;
+                const sunY = canvasHeight * 0.22;
+                const radius = 70;
+                const pulse = 0.9 + 0.1*Math.sin(time/800);
+                const gradient = ctx.createRadialGradient(sunX, sunY, radius*0.25, sunX, sunY, radius*1.8);
+                gradient.addColorStop(0, 'rgba(255,255,180,0.95)');
+                gradient.addColorStop(0.5, 'rgba(255,210,80,0.35)');
+                gradient.addColorStop(1, 'rgba(255,180,80,0)');
+
+                ctx.save();
+                ctx.globalAlpha = 0.9;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, radius*1.3*pulse, 0, 2*Math.PI);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                ctx.restore();
+
+                ctx.fillStyle = 'rgba(255, 215, 0, 1)';
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, radius, 0, 2*Math.PI);
+                ctx.fill();
+
+                // Bird rendering (V shapes)
+                if (weatherMode === 'sunny' || weatherMode === 'partly') {
+                    for (const b of birds) {
+                        const progress = (Math.sin(time/180) + 1)/2;
+                        ctx.strokeStyle = 'rgba(30,30,30,0.9)';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(b.x, b.y);
+                        ctx.lineTo(b.x + b.size, b.y - b.size*0.4);
+                        ctx.lineTo(b.x + b.size*2, b.y);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Rain
+            if (weatherMode === 'rain' || weatherMode === 'storm' || weatherMode === 'drizzle') {
+                ctx.strokeStyle = 'rgba(220, 230, 255, 0.7)';
+                ctx.lineWidth = 1;
+                for (const drop of rainDrops) {
+                    ctx.beginPath();
+                    ctx.moveTo(drop.x, drop.y);
+                    ctx.lineTo(drop.x, drop.y + drop.length);
+                    ctx.stroke();
+                }
+            }
+
+            // Snow
+            if (weatherMode === 'snow') {
+                ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                for (const snow of snowFlakes) {
+                    ctx.beginPath();
+                    ctx.arc(snow.x, snow.y, snow.size, 0, 2*Math.PI);
+                    ctx.fill();
+                }
+            }
+
+            // Lightning
+            if (weatherMode === 'storm' && lightningFlash > 0) {
+                ctx.fillStyle = `rgba(255,255,255,${lightningFlash})`;
+                ctx.fillRect(0,0,canvasWidth,canvasHeight);
+            }
+        }
+
+        function animateWeather (timestamp) {
+            const delta = (typeof animateWeather.lastTime === 'number') ? Math.min(timestamp - animateWeather.lastTime, 66) : 16;
+            animateWeather.lastTime = timestamp;
+            updateParticles(delta);
+            drawWeatherFrame(timestamp);
+            animationFrameId = requestAnimationFrame(animateWeather);
+        }
+
+        function setWeatherMode(code_num) {
+            if ([95,96,99].includes(code_num)) weatherMode = 'storm';
+            else if ([71,73,75,77,85,86].includes(code_num)) weatherMode = 'snow';
+            else if ([61,63,65,80,81,82].includes(code_num)) weatherMode = 'rain';
+            else if ([51,53,55].includes(code_num)) weatherMode = 'drizzle';
+            else if ([45,48].includes(code_num)) weatherMode = 'fog';
+            else if ([3].includes(code_num)) weatherMode = 'overcast';
+            else if ([1,2].includes(code_num)) weatherMode = 'partly';
+            else weatherMode = 'sunny';
+            initParticles(code_num);
+            drawBackground(code_num);
+        }
+
+        // Fonction pour définir l'icône météorologique
+        function setWeatherIcon(code) {
+            const icons = {
+                0: '☀️',      // Ciel dégagé
+                1: '🌤️',      // Partiellement nuageux
+                2: '⛅',      // Nuageux
+                3: '☁️',      // Couvert
+                45: '🌫️',     // Brumeux
+                48: '🌫️',     // Brumeux givrant
+                51: '🌦️',     // Bruine
+                53: '🌦️',     // Bruine modérée
+                55: '🌧️',     // Bruine forte
+                61: '🌧️',     // Pluie légère
+                63: '🌧️',     // Pluie modérée
+                65: '⛈️',      // Pluie forte
+                71: '🌨️',     // Neige légère
+                73: '🌨️',     // Neige modérée
+                75: '🌨️',     // Neige forte
+                77: '🌨️',     // Grains de neige
+                80: '🌧️',     // Averses
+                81: '⛈️',      // Averses modérées
+                82: '⛈️',      // Averses violentes
+                85: '🌨️',     // Averses de neige
+                86: '🌨️',     // Averses de neige fortes
+                95: '⛈️',      // Orage
+                96: '🌩️',     // Orage avec grêle
+                99: '🌩️'      // Orage avec grêle forte
+            };
+
+            const code_num = parseInt(code);
+            return icons[code_num] || '🌤️';
+        }
+
+        // Fonction pour appliquer l'animation en fonction de la météo
+        function applyWeatherAnimation(code) {
+            const code_num = parseInt(code);
+            setWeatherMode(code_num);
+            document.getElementById('icon').textContent = setWeatherIcon(code_num);
+
+            // Pour les anciennes constructions de petit contour
+            if (code_num === 0 || [1,2].includes(code_num)) {
+                showSun(true);
+                showBirds(true);
+            } else {
+                showSun(false);
+                showBirds(false);
+            }
+
+            if (!animationFrameId) {
+                animationFrameId = requestAnimationFrame(animateWeather);
+            }
+        }
+
+        // Initialiser la globe 3D et canvas quand le DOM est chargé
+        document.addEventListener('DOMContentLoaded', function() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            console.log('Initialisation du globe 3D...');
+            initGlobe();
+
+            // Mettre à jour l'icône et l'animation au chargement
+            const weatherCode = Number('{{ weather.weather_code }}');
+            document.getElementById('icon').textContent = setWeatherIcon(weatherCode);
+            applyWeatherAnimation(weatherCode);
+        });
+
+        // Actualiser la page toutes les 5 minutes (300000 ms)
+        setInterval(function() {
+            location.reload();
+        }, 300000);
+    </script>
+</body>
+</html>
